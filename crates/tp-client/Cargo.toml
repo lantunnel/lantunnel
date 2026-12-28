@@ -39,7 +39,7 @@ socket2.workspace = true
 uuid.workspace = true
 zeroize.workspace = true
 x509-parser = { version = "0.16", features = ["verify"] }
-if-addrs = "0.13"
+if-addrs = "0.16"
 # Keep this exact: 0.38 switched to Rust 2024 while the workspace MSRV is 1.82.
 netdev = { version = "=0.37.2", default-features = false, features = ["gateway"] }
 
