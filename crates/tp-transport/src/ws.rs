@@ -597,7 +597,7 @@ mod tests {
             .with_no_client_auth()
             .with_single_cert(
                 vec![CertificateDer::from(certified.cert.der().to_vec())],
-                PrivateKeyDer::Pkcs8(certified.key_pair.serialize_der().into()),
+                PrivateKeyDer::Pkcs8(certified.signing_key.serialize_der().into()),
             )
             .expect("WebSocket TLS");
         let server = WsServer::bind_tls(

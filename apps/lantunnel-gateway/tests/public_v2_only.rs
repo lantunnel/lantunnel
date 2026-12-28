@@ -113,7 +113,7 @@ fn binary_fails_closed_when_another_process_holds_its_mapping_port() {
     let certificate = temporary.path().join("server.crt");
     let private_key = temporary.path().join("server.key");
     fs::write(&certificate, identity.cert.pem()).unwrap();
-    fs::write(&private_key, identity.key_pair.serialize_pem()).unwrap();
+    fs::write(&private_key, identity.signing_key.serialize_pem()).unwrap();
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt as _;

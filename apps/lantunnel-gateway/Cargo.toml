@@ -31,7 +31,7 @@ serde_json.workspace = true
 serde_yaml.workspace = true
 rustls.workspace = true
 ring.workspace = true
-rcgen = { workspace = true, features = ["x509-parser"] }
+rcgen.workspace = true
 same-file = "1"
 hex.workspace = true
 sha2.workspace = true

@@ -2,10 +2,8 @@
 //! the P2P TLS handshake. The fingerprint is exchanged via the relay
 //! channel and pinned by the peer on incoming P2P connections.
 //!
-//! rcgen 0.13's [`generate_simple_self_signed`] is used (matching the
-//! existing usage in `tp-transport::tls::self_signed`). The DER bytes and
-//! private-key DER are exposed directly so the P2P TLS layer can install
-//! them without reaching for rustls types here.
+//! Like `tp-transport::tls::self_signed`, this uses [`generate_simple_self_signed`].
+//! The P2P TLS layer receives the certificate and private key as DER bytes.
 
 use rcgen::generate_simple_self_signed;
 use sha2::{Digest, Sha256};
@@ -23,7 +21,7 @@ pub struct CertBundle {
 pub fn generate_self_signed_cert(common_name: &str) -> Result<CertBundle, rcgen::Error> {
     let certified = generate_simple_self_signed(vec![common_name.to_string()])?;
     let cert_der = certified.cert.der().to_vec();
-    let key_der = certified.key_pair.serialize_der();
+    let key_der = certified.signing_key.serialize_der();
     let fingerprint = sha256_fingerprint(&cert_der);
     Ok(CertBundle {
         cert_der,

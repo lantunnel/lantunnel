@@ -5,7 +5,8 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Context as _};
 use rcgen::{
-    CertificateParams, DistinguishedName, DnType, KeyPair, SanType, PKCS_ECDSA_P256_SHA256,
+    CertificateParams, DistinguishedName, DnType, KeyPair, PublicKeyData, SanType,
+    PKCS_ECDSA_P256_SHA256,
 };
 use sha2::{Digest as _, Sha256};
 use x509_parser::extensions::GeneralName;
@@ -189,11 +190,12 @@ fn validate_self_signed_ip_certificate(
     {
         bail!("Gateway self-signed leaf SAN must be exactly {public_ip}");
     }
-    if parsed.public_key().raw != key.public_key_der() {
+    let spki = key.subject_public_key_info();
+    if parsed.public_key().raw != spki {
         bail!("Gateway self-signed leaf SPKI does not match the machine-local private key");
     }
     let leaf_sha256 = hex::encode(Sha256::digest(leaf.as_ref()));
-    let spki_sha256 = hex::encode(Sha256::digest(key.public_key_der()));
+    let spki_sha256 = hex::encode(Sha256::digest(spki));
     let rustls_key = rustls::pki_types::PrivatePkcs8KeyDer::from(key.serialize_der()).into();
     tp_transport::tls::server_config(certificates, rustls_key)
         .context("rustls rejected the Gateway self-signed certificate and keypair")?;
@@ -1627,7 +1629,7 @@ mod tests {
             Some(GeneralName::IPAddress(bytes)) if *bytes == [203, 0, 113, 42]
         ));
         let key = KeyPair::from_pem(std::str::from_utf8(&first_key).unwrap()).unwrap();
-        assert_eq!(parsed.public_key().raw, key.public_key_der());
+        assert_eq!(parsed.public_key().raw, key.subject_public_key_info());
         assert_eq!(first.certificate_path, certificate_path);
         assert_eq!(first.key_path, key_path);
         assert_eq!(

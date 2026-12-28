@@ -81,7 +81,7 @@ pub fn self_signed(
     let cert = rcgen::generate_simple_self_signed(subject_alt_names)
         .map_err(|e| TransportError::Tls(format!("rcgen: {e}")))?;
     let cert_der = CertificateDer::from(cert.cert.der().to_vec());
-    let key_der = PrivateKeyDer::Pkcs8(cert.key_pair.serialize_der().into());
+    let key_der = PrivateKeyDer::Pkcs8(cert.signing_key.serialize_der().into());
     Ok((vec![cert_der], key_der))
 }
 
@@ -357,7 +357,7 @@ mod tests {
             .expect("test certificate");
         let certificate_pem = certified.cert.pem();
         let certs = parse_certs(certificate_pem.as_bytes()).expect("parse cert");
-        let key = PrivateKeyDer::Pkcs8(certified.key_pair.serialize_der().into());
+        let key = PrivateKeyDer::Pkcs8(certified.signing_key.serialize_der().into());
         let server = crate::QuicServer::bind(
             "127.0.0.1:0".parse().unwrap(),
             server_config(certs, key).expect("server config"),
@@ -405,13 +405,12 @@ mod tests {
             rcgen::CertificateParams::new(Vec::<String>::new()).expect("issuer params");
         issuer_params.is_ca = rcgen::IsCa::Ca(rcgen::BasicConstraints::Unconstrained);
         let issuer_key = rcgen::KeyPair::generate().expect("issuer key");
-        let issuer = issuer_params
-            .self_signed(&issuer_key)
+        let issuer = rcgen::CertifiedIssuer::self_signed(issuer_params, issuer_key)
             .expect("issuer certificate");
         let leaf_key = rcgen::KeyPair::generate().expect("leaf key");
         let leaf = rcgen::CertificateParams::new(vec!["203.0.113.88".into()])
             .expect("leaf params")
-            .signed_by(&leaf_key, &issuer, &issuer_key)
+            .signed_by(&leaf_key, &issuer)
             .expect("issuer-signed leaf");
         let pinned = CertificateDer::from(issuer.der().to_vec());
         let presented = CertificateDer::from(leaf.der().to_vec());
