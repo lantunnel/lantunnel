@@ -75,6 +75,11 @@ updates:
       - dependency-name: parking_lot
         update-types:
           ["version-update:semver-minor", "version-update:semver-major"]
+      # tauri-plugin-dialog 2.7 enables GTK3 on rfd 0.16. A separate rfd
+      # 0.17 or later lacks a Linux backend, and 0.18 needs Rust 1.92.
+      # Revisit when the plugin and the workspace MSRV move together.
+      - dependency-name: rfd
+        versions: [">= 0.17"]
       # libc 0.2.190 moved the routing constants (RTAX_MAX, ...) behind
       # cfg(target_os = "macos"). netdev 0.37.2, pinned in tp-client, imports
       # libc::RTAX_MAX on iOS, so the iOS build breaks. Lift this when netdev
