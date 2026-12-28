@@ -3,7 +3,6 @@
 use std::net::IpAddr;
 
 use hkdf::Hkdf;
-use rand::rngs::OsRng;
 use sha2::{Digest, Sha256};
 use thiserror::Error;
 use x25519_dalek::{EphemeralSecret, PublicKey};
@@ -314,7 +313,7 @@ pub struct PeerLinkEphemeralSecretV2(EphemeralSecret);
 
 impl PeerLinkEphemeralSecretV2 {
     pub fn generate() -> Self {
-        Self(EphemeralSecret::random_from_rng(OsRng))
+        Self(EphemeralSecret::random())
     }
 
     pub fn public_key(&self) -> [u8; X25519_KEY_SIZE] {
