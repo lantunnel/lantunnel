@@ -447,6 +447,109 @@ fn grpc_endpoint(url: &str) -> Result<tonic::transport::Endpoint> {
     Ok(endpoint)
 }
 
+fn grpc_client_tls_config(domain: String, ca_pem: Option<Vec<u8>>) -> ClientTlsConfig {
+    let tls = ClientTlsConfig::new().domain_name(domain);
+    match ca_pem {
+        Some(ca_pem) => tls.ca_certificate(Certificate::from_pem(ca_pem)),
+        None => tls.with_webpki_roots(),
+    }
+}
+
+fn tls_connect_url(url: &str) -> Result<String> {
+    let uri: http::Uri = url
+        .parse()
+        .map_err(|e| TransportError::Other(format!("grpc uri: {e}")))?;
+    if uri.scheme_str() != Some("https") {
+        return Ok(url.to_string());
+    }
+    let authority = uri
+        .authority()
+        .ok_or_else(|| TransportError::Other("grpc uri missing authority".into()))?;
+    let path = uri.path_and_query().map(|pq| pq.as_str()).unwrap_or("");
+    Ok(format!("http://{authority}{path}"))
+}
+
+#[derive(Clone)]
+struct GrpcPinnedTlsConnector {
+    tls: TlsConnector,
+    server_name: ServerName<'static>,
+}
+
+impl GrpcPinnedTlsConnector {
+    fn new(domain: String, cfg: Arc<rustls::ClientConfig>) -> Result<Self> {
+        let server_name = ServerName::try_from(domain.clone())
+            .map_err(|_| TransportError::Tls(format!("invalid grpc TLS server name {domain:?}")))?;
+        Ok(Self {
+            tls: TlsConnector::from(cfg),
+            server_name,
+        })
+    }
+
+    fn pin(self, dial_addr: SocketAddr) -> GrpcPinnedTlsIoConnector {
+        GrpcPinnedTlsIoConnector {
+            tls: self.tls,
+            server_name: self.server_name,
+            dial_addr,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct GrpcPinnedTcpConnector {
+    dial_addr: SocketAddr,
+}
+
+impl Service<http::Uri> for GrpcPinnedTcpConnector {
+    type Response = TokioIo<TcpStream>;
+    type Error = std::io::Error;
+    type Future =
+        Pin<Box<dyn std::future::Future<Output = std::io::Result<Self::Response>> + Send>>;
+
+    fn poll_ready(&mut self, _cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        Poll::Ready(Ok(()))
+    }
+
+    fn call(&mut self, _uri: http::Uri) -> Self::Future {
+        let dial_addr = self.dial_addr;
+        Box::pin(async move { connect_grpc_tcp(dial_addr).await.map(TokioIo::new) })
+    }
+}
+
+async fn connect_grpc_tcp(dial_addr: SocketAddr) -> std::io::Result<TcpStream> {
+    let tcp = TcpStream::connect(dial_addr).await?;
+    tcp.set_nodelay(true)?;
+    Ok(tcp)
+}
+
+#[derive(Clone)]
+struct GrpcPinnedTlsIoConnector {
+    tls: TlsConnector,
+    server_name: ServerName<'static>,
+    dial_addr: SocketAddr,
+}
+
+impl Service<http::Uri> for GrpcPinnedTlsIoConnector {
+    type Response = TokioIo<tokio_rustls::client::TlsStream<TcpStream>>;
+    type Error = std::io::Error;
+    type Future =
+        Pin<Box<dyn std::future::Future<Output = std::io::Result<Self::Response>> + Send>>;
+
+    fn poll_ready(&mut self, _cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        Poll::Ready(Ok(()))
+    }
+
+    fn call(&mut self, _uri: http::Uri) -> Self::Future {
+        let tls = self.tls.clone();
+        let server_name = self.server_name.clone();
+        let dial_addr = self.dial_addr;
+        Box::pin(async move {
+            let tcp = connect_grpc_tcp(dial_addr).await?;
+            let stream = tls.connect(server_name, tcp).await?;
+            Ok(TokioIo::new(stream))
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -730,108 +833,5 @@ mod tests {
         assert!(client.capabilities().route_bind_control_v1);
         assert!(server.capabilities().route_bind_control_v1);
         server_task.abort();
-    }
-}
-
-fn grpc_client_tls_config(domain: String, ca_pem: Option<Vec<u8>>) -> ClientTlsConfig {
-    let tls = ClientTlsConfig::new().domain_name(domain);
-    match ca_pem {
-        Some(ca_pem) => tls.ca_certificate(Certificate::from_pem(ca_pem)),
-        None => tls.with_webpki_roots(),
-    }
-}
-
-fn tls_connect_url(url: &str) -> Result<String> {
-    let uri: http::Uri = url
-        .parse()
-        .map_err(|e| TransportError::Other(format!("grpc uri: {e}")))?;
-    if uri.scheme_str() != Some("https") {
-        return Ok(url.to_string());
-    }
-    let authority = uri
-        .authority()
-        .ok_or_else(|| TransportError::Other("grpc uri missing authority".into()))?;
-    let path = uri.path_and_query().map(|pq| pq.as_str()).unwrap_or("");
-    Ok(format!("http://{authority}{path}"))
-}
-
-#[derive(Clone)]
-struct GrpcPinnedTlsConnector {
-    tls: TlsConnector,
-    server_name: ServerName<'static>,
-}
-
-impl GrpcPinnedTlsConnector {
-    fn new(domain: String, cfg: Arc<rustls::ClientConfig>) -> Result<Self> {
-        let server_name = ServerName::try_from(domain.clone())
-            .map_err(|_| TransportError::Tls(format!("invalid grpc TLS server name {domain:?}")))?;
-        Ok(Self {
-            tls: TlsConnector::from(cfg),
-            server_name,
-        })
-    }
-
-    fn pin(self, dial_addr: SocketAddr) -> GrpcPinnedTlsIoConnector {
-        GrpcPinnedTlsIoConnector {
-            tls: self.tls,
-            server_name: self.server_name,
-            dial_addr,
-        }
-    }
-}
-
-#[derive(Clone, Copy)]
-struct GrpcPinnedTcpConnector {
-    dial_addr: SocketAddr,
-}
-
-impl Service<http::Uri> for GrpcPinnedTcpConnector {
-    type Response = TokioIo<TcpStream>;
-    type Error = std::io::Error;
-    type Future =
-        Pin<Box<dyn std::future::Future<Output = std::io::Result<Self::Response>> + Send>>;
-
-    fn poll_ready(&mut self, _cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
-        Poll::Ready(Ok(()))
-    }
-
-    fn call(&mut self, _uri: http::Uri) -> Self::Future {
-        let dial_addr = self.dial_addr;
-        Box::pin(async move { connect_grpc_tcp(dial_addr).await.map(TokioIo::new) })
-    }
-}
-
-async fn connect_grpc_tcp(dial_addr: SocketAddr) -> std::io::Result<TcpStream> {
-    let tcp = TcpStream::connect(dial_addr).await?;
-    tcp.set_nodelay(true)?;
-    Ok(tcp)
-}
-
-#[derive(Clone)]
-struct GrpcPinnedTlsIoConnector {
-    tls: TlsConnector,
-    server_name: ServerName<'static>,
-    dial_addr: SocketAddr,
-}
-
-impl Service<http::Uri> for GrpcPinnedTlsIoConnector {
-    type Response = TokioIo<tokio_rustls::client::TlsStream<TcpStream>>;
-    type Error = std::io::Error;
-    type Future =
-        Pin<Box<dyn std::future::Future<Output = std::io::Result<Self::Response>> + Send>>;
-
-    fn poll_ready(&mut self, _cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
-        Poll::Ready(Ok(()))
-    }
-
-    fn call(&mut self, _uri: http::Uri) -> Self::Future {
-        let tls = self.tls.clone();
-        let server_name = self.server_name.clone();
-        let dial_addr = self.dial_addr;
-        Box::pin(async move {
-            let tcp = connect_grpc_tcp(dial_addr).await?;
-            let stream = tls.connect(server_name, tcp).await?;
-            Ok(TokioIo::new(stream))
-        })
     }
 }
