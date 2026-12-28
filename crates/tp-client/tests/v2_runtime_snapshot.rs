@@ -71,7 +71,7 @@ async fn attachment_snapshot_becomes_attached_only_after_real_v2_gateway_auth() 
         rcgen::generate_simple_self_signed(vec!["localhost".into()]).expect("certificate");
     let server_tls = tp_transport::tls::server_config(
         vec![CertificateDer::from(certified.cert.der().to_vec())],
-        PrivateKeyDer::Pkcs8(certified.key_pair.serialize_der().into()),
+        PrivateKeyDer::Pkcs8(certified.signing_key.serialize_der().into()),
     )
     .expect("server TLS");
     let server = QuicServer::bind(
@@ -185,7 +185,7 @@ async fn authenticated_peerlink_full_sync_publishes_remote_runtime_and_local_pla
         rcgen::generate_simple_self_signed(vec!["localhost".into()]).expect("certificate");
     let server_tls = tp_transport::tls::server_config(
         vec![CertificateDer::from(certified.cert.der().to_vec())],
-        PrivateKeyDer::Pkcs8(certified.key_pair.serialize_der().into()),
+        PrivateKeyDer::Pkcs8(certified.signing_key.serialize_der().into()),
     )
     .expect("server TLS");
     let server = QuicServer::bind(

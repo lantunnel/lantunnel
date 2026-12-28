@@ -468,9 +468,7 @@ mod tests {
             .distinguished_name
             .push(rcgen::DnType::CommonName, "same subject");
         let issuer_key = rcgen::KeyPair::generate().expect("issuer key");
-        let issuer = issuer_params
-            .self_signed(&issuer_key)
-            .expect("issuer certificate");
+        let issuer = rcgen::Issuer::new(issuer_params, issuer_key);
         let mut leaf_params =
             rcgen::CertificateParams::new(vec!["1.1.1.1".into()]).expect("leaf params");
         leaf_params.distinguished_name = rcgen::DistinguishedName::new();
@@ -479,7 +477,7 @@ mod tests {
             .push(rcgen::DnType::CommonName, "same subject");
         let leaf_key = rcgen::KeyPair::generate().expect("leaf key");
         let certificate_pem = leaf_params
-            .signed_by(&leaf_key, &issuer, &issuer_key)
+            .signed_by(&leaf_key, &issuer)
             .expect("issuer-signed leaf")
             .pem();
         let response = serde_json::to_vec(&json!({

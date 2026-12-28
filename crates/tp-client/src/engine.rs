@@ -10930,7 +10930,7 @@ mod tests {
         let certificate_pem = certified.cert.pem();
         let server_tls = tp_transport::tls::server_config(
             vec![CertificateDer::from(certified.cert.der().to_vec())],
-            PrivateKeyDer::Pkcs8(certified.key_pair.serialize_der().into()),
+            PrivateKeyDer::Pkcs8(certified.signing_key.serialize_der().into()),
         )
         .expect("server TLS");
         let unknown_scope_server = QuicServer::bind(

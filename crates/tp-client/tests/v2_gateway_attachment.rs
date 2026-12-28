@@ -112,7 +112,7 @@ async fn engine_completes_v2_auth_over_quic_with_exact_self_signed_ip_san_leaf()
     let certificate_pem = certified.cert.pem();
     let server_tls = tp_transport::tls::server_config(
         vec![CertificateDer::from(certified.cert.der().to_vec())],
-        PrivateKeyDer::Pkcs8(certified.key_pair.serialize_der().into()),
+        PrivateKeyDer::Pkcs8(certified.signing_key.serialize_der().into()),
     )
     .expect("server TLS");
     let server = QuicServer::bind(
@@ -185,7 +185,7 @@ async fn engine_completes_v2_auth_over_websocket_with_ip_dial_and_separate_sni()
         .with_no_client_auth()
         .with_single_cert(
             vec![CertificateDer::from(certified.cert.der().to_vec())],
-            PrivateKeyDer::Pkcs8(certified.key_pair.serialize_der().into()),
+            PrivateKeyDer::Pkcs8(certified.signing_key.serialize_der().into()),
         )
         .expect("WebSocket TLS");
     let server = WsServer::bind_tls(
@@ -242,7 +242,7 @@ async fn engine_completes_v2_auth_over_grpc_with_ip_dial_and_separate_sni() {
     let certified =
         rcgen::generate_simple_self_signed(vec!["localhost".into()]).expect("test certificate");
     let certificate_pem = certified.cert.pem();
-    let private_key_pem = certified.key_pair.serialize_pem();
+    let private_key_pem = certified.signing_key.serialize_pem();
     let reservation = std::net::TcpListener::bind("127.0.0.1:0").expect("reserve port");
     let gateway_addr = reservation.local_addr().expect("Gateway address");
     drop(reservation);

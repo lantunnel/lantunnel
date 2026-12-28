@@ -3,7 +3,7 @@ use std::sync::Arc;
 use anyhow::{bail, Context as _};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use futures_util::{future::BoxFuture, SinkExt as _, StreamExt as _};
-use rcgen::{KeyPair, PKCS_ECDSA_P256_SHA256};
+use rcgen::{KeyPair, PublicKeyData, PKCS_ECDSA_P256_SHA256};
 use ring::rand::SystemRandom;
 use ring::signature::{EcdsaKeyPair, ECDSA_P256_SHA256_FIXED_SIGNING};
 use serde::{Deserialize, Serialize};
@@ -176,7 +176,7 @@ fn validate_certificate_identity(
     }
     let (remainder, parsed) = parse_x509_certificate(leaf.as_ref())
         .map_err(|_| anyhow::anyhow!("parse Gateway control leaf certificate"))?;
-    if !remainder.is_empty() || parsed.public_key().raw != key.public_key_der() {
+    if !remainder.is_empty() || parsed.public_key().raw != key.subject_public_key_info() {
         bail!("Gateway control certificate does not match its P-256 private key");
     }
     Ok(())

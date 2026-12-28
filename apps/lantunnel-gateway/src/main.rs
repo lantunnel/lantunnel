@@ -834,7 +834,7 @@ mod tests {
         let certificate_pem = identity.cert.pem();
         let server = GrpcServer::new(address).with_tls(
             certificate_pem.clone().into_bytes(),
-            identity.key_pair.serialize_pem().into_bytes(),
+            identity.signing_key.serialize_pem().into_bytes(),
         );
         let gateway = Gateway::new(Default::default(), None);
         let mut data_plane_task = tokio::spawn({
@@ -876,7 +876,7 @@ mod tests {
         let certificate_pem = identity.cert.pem();
         let server = GrpcServer::new(data_address).with_tls(
             certificate_pem.clone().into_bytes(),
-            identity.key_pair.serialize_pem().into_bytes(),
+            identity.signing_key.serialize_pem().into_bytes(),
         );
         let gateway = Gateway::new(Default::default(), None);
         let data_plane_task = tokio::spawn({
@@ -924,7 +924,7 @@ mod tests {
         let certificate_path = temporary.path().join("server.crt");
         let key_path = temporary.path().join("server.key");
         std::fs::write(&certificate_path, identity.cert.pem()).unwrap();
-        std::fs::write(&key_path, identity.key_pair.serialize_pem()).unwrap();
+        std::fs::write(&key_path, identity.signing_key.serialize_pem()).unwrap();
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt as _;

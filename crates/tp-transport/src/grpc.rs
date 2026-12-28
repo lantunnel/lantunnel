@@ -684,7 +684,7 @@ mod tests {
         let certified =
             generate_simple_self_signed(vec!["gateway.example".into()]).expect("test certificate");
         let certificate_pem = certified.cert.pem().into_bytes();
-        let key_pem = certified.key_pair.serialize_pem().into_bytes();
+        let key_pem = certified.signing_key.serialize_pem().into_bytes();
         let reservation = std::net::TcpListener::bind("127.0.0.1:0").expect("reserve port");
         let addr = reservation.local_addr().expect("reserved addr");
         drop(reservation);
@@ -740,13 +740,12 @@ mod tests {
             rcgen::CertificateParams::new(Vec::<String>::new()).expect("issuer params");
         issuer_params.is_ca = rcgen::IsCa::Ca(rcgen::BasicConstraints::Unconstrained);
         let issuer_key = rcgen::KeyPair::generate().expect("issuer key");
-        let issuer = issuer_params
-            .self_signed(&issuer_key)
+        let issuer = rcgen::CertifiedIssuer::self_signed(issuer_params, issuer_key)
             .expect("issuer certificate");
         let leaf_key = rcgen::KeyPair::generate().expect("leaf key");
         let leaf = rcgen::CertificateParams::new(vec!["127.0.0.1".into()])
             .expect("leaf params")
-            .signed_by(&leaf_key, &issuer, &issuer_key)
+            .signed_by(&leaf_key, &issuer)
             .expect("issuer-signed leaf");
         let chain_pem = format!("{}{}", leaf.pem(), issuer.pem()).into_bytes();
         let reservation = std::net::TcpListener::bind("127.0.0.1:0").expect("reserve port");
@@ -788,7 +787,7 @@ mod tests {
         let certified =
             generate_simple_self_signed(vec!["127.0.0.1".into()]).expect("test certificate");
         let certificate_pem = certified.cert.pem().into_bytes();
-        let key_pem = certified.key_pair.serialize_pem().into_bytes();
+        let key_pem = certified.signing_key.serialize_pem().into_bytes();
         let reservation = std::net::TcpListener::bind("127.0.0.1:0").expect("reserve port");
         let addr = reservation.local_addr().expect("reserved addr");
         drop(reservation);
